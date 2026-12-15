@@ -3,7 +3,7 @@ title: WikiVectors Wikipedia
 author: WikiVectors
 author_url: https://wikivectors.com
 description: Search current English Wikipedia, get cited answers, batch-check claims, and read pages, infobox facts, and tables via WikiVectors.
-version: 0.1.0
+version: 0.1.1
 license: MIT
 icon_url: https://wikivectors.com/brand/wikivectors-app-icon-1024.png
 """
@@ -16,7 +16,7 @@ from typing import Any, Awaitable, Callable, Optional
 from pydantic import BaseModel, Field
 
 _LICENSE = "Wikipedia text, CC BY-SA 4.0: cite the url."
-_USER_AGENT = "wikivectors-open-webui/0.1.0 (+https://wikivectors.com)"
+_USER_AGENT = "wikivectors-open-webui/0.1.1 (+https://wikivectors.com)"
 _UNRESERVED = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
 
@@ -50,6 +50,21 @@ def _redact(text: str, secret: str) -> str:
     return text
 
 
+def _unquote(val: str) -> str:
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+        return val[1:-1].strip()
+    return val
+
+
+def _clean_api_key(raw: Any) -> str:
+    if not isinstance(raw, str):
+        return ""
+    val = _unquote(raw.strip())
+    if val.lower().startswith("bearer "):
+        val = _unquote(val[7:].strip())
+    return val
+
+
 def _stdlib_http_json(
     method: str,
     url: str,
@@ -80,7 +95,7 @@ class Tools:
     class Valves(BaseModel):
         api_key: str = Field(
             default="",
-            description="WikiVectors API key (wv_live_...). Get a free key (1,000 searches/month) at https://wikivectors.com. Falls back to WIKIVECTORS_API_KEY env var if left blank.",
+            description="WikiVectors API key (wv_live_...). Get a free key (1,000 searches/month) at https://wikivectors.com. Falls back to WIKIVECTORS_KEY or WIKIVECTORS_API_KEY env var if left blank.",
             json_schema_extra={"input": {"type": "password"}},
         )
         base_url: str = Field(
@@ -118,12 +133,16 @@ class Tools:
         if isinstance(__user__, dict):
             user_valves = __user__.get("valves")
             if user_valves is not None:
-                user_key = getattr(user_valves, "api_key", "")
-                if isinstance(user_key, str) and user_key.strip():
-                    return user_key.strip()
-        if isinstance(self.valves.api_key, str) and self.valves.api_key.strip():
-            return self.valves.api_key.strip()
-        return os.environ.get("WIKIVECTORS_API_KEY", "").strip()
+                user_key = _clean_api_key(getattr(user_valves, "api_key", ""))
+                if user_key:
+                    return user_key
+        valve_key = _clean_api_key(self.valves.api_key)
+        if valve_key:
+            return valve_key
+        return (
+            _clean_api_key(os.environ.get("WIKIVECTORS_KEY", ""))
+            or _clean_api_key(os.environ.get("WIKIVECTORS_API_KEY", ""))
+        )
 
     def _base_url(self) -> str:
         raw = (self.valves.base_url or "https://wikivectors.com").strip()
@@ -221,7 +240,7 @@ class Tools:
         if not api_key:
             return None, (
                 "WikiVectors API key is not configured. Set api_key in the tool's Valves "
-                "(or WIKIVECTORS_API_KEY). Get a free key (1,000 searches/month) at https://wikivectors.com."
+                "(or WIKIVECTORS_KEY / WIKIVECTORS_API_KEY). Get a free key (1,000 searches/month) at https://wikivectors.com."
             )
         url = self._base_url() + path
         if params:

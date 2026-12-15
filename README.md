@@ -14,7 +14,7 @@ Zero extra pip dependencies — works in both standard Open WebUI and Open WebUI
    ```
 
    (Or copy `wikivectors_wikipedia.py` from this repository and paste it in **Workspace > Tools > + > Create**.)
-3. Click **Save**, open the tool's **Valves** (gear icon), and paste your `wv_live_...` API key into `api_key` (or set `WIKIVECTORS_API_KEY` on the server; individual chat users can also set a personal key under **Controls > Valves**). Get a free key (1,000 searches/month, no credit card) at [wikivectors.com](https://wikivectors.com).
+3. Click **Save**, open the tool's **Valves** (gear icon), and paste your `wv_live_...` API key into `api_key` (or set `WIKIVECTORS_KEY` / `WIKIVECTORS_API_KEY` on the server; individual chat users can also set a personal key under **Controls > Valves**). Get a free key (1,000 searches/month, no credit card) at [wikivectors.com](https://wikivectors.com).
 4. In any chat, click **+** (Tools) and enable **WikiVectors Wikipedia**.
 
 ### Tools included

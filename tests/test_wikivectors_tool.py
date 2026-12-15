@@ -400,6 +400,46 @@ class TestWikiVectorsOpenWebUITools(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sandbox_calls[0][0], "POST")
         self.assertEqual(sandbox_calls[0][1], "https://wikivectors.com/v1/search")
 
+    async def test_api_key_precedence_fallback_and_cleaning(self):
+        # Missing key mentions both WIKIVECTORS_KEY and WIKIVECTORS_API_KEY
+        self.tools.valves.api_key = ""
+        with patch.dict(os.environ, {}, clear=True):
+            out = await self.tools.search_wikipedia("Ada Lovelace", __event_emitter__=self._emitter)
+        self.assertIn("WIKIVECTORS_KEY", out)
+        self.assertIn("WIKIVECTORS_API_KEY", out)
+
+        # WIKIVECTORS_KEY primary over WIKIVECTORS_API_KEY, and cleans quotes + Bearer
+        with patch.dict(
+            os.environ,
+            {
+                "WIKIVECTORS_KEY": '  "Bearer wv_live_primary_key"  ',
+                "WIKIVECTORS_API_KEY": "wv_live_alias_key",
+            },
+            clear=True,
+        ):
+            self.assertEqual(self.tools._resolve_api_key(), "wv_live_primary_key")
+
+        # Whitespace-only WIKIVECTORS_KEY falls back to cleaned WIKIVECTORS_API_KEY
+        with patch.dict(
+            os.environ,
+            {
+                "WIKIVECTORS_KEY": "   ",
+                "WIKIVECTORS_API_KEY": 'Bearer "wv_live_alias_quoted"',
+            },
+            clear=True,
+        ):
+            self.assertEqual(self.tools._resolve_api_key(), "wv_live_alias_quoted")
+
+        # UserValves > Valves > WIKIVECTORS_KEY > WIKIVECTORS_API_KEY (cleaning quotes & Bearer)
+        self.tools.valves.api_key = "'Bearer wv_live_valve_key'"
+        with patch.dict(os.environ, {"WIKIVECTORS_KEY": "wv_live_env_key"}, clear=True):
+            self.assertEqual(self.tools._resolve_api_key(), "wv_live_valve_key")
+            user_valves = self.mod.Tools.UserValves(api_key='  "bearer wv_live_user_key"  ')
+            self.assertEqual(
+                self.tools._resolve_api_key({"valves": user_valves}),
+                "wv_live_user_key",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
